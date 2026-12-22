@@ -1,0 +1,1751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BITMASK // OPERATOR</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1b26;
+      --bg-deep: #09121a;
+      --panel: rgba(15, 27, 38, 0.90);
+      --panel-elev: rgba(20, 36, 50, 0.94);
+      --cream: #f5e8d1;
+      --cream-dim: rgba(245, 232, 209, 0.55);
+      --teal: #20a5a6;
+      --teal-dim: rgba(32, 165, 166, 0.35);
+      --teal-glow: rgba(32, 165, 166, 0.42);
+      --coral: #dd5639;
+      --coral-dim: rgba(221, 86, 57, 0.35);
+      --coral-glow: rgba(221, 86, 57, 0.5);
+      --font: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--cream);
+      font-family: var(--font);
+    }
+
+    #webgl-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      cursor: default;
+    }
+
+    /* Futuristic subtle scanlines & radial vignette */
+    .hud-overlay-fx {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 42%, transparent 45%, rgba(7, 13, 19, 0.72) 100%),
+        repeating-linear-gradient(
+          to bottom,
+          rgba(32, 165, 166, 0.018) 0px,
+          rgba(32, 165, 166, 0.018) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+    }
+
+    /* Main HUD frame */
+    .hud {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 18px 16px;
+    }
+
+    .hud-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 6px 18px;
+      background: var(--panel);
+      border: 1px solid var(--teal-dim);
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+      box-shadow: 0 0 18px rgba(32, 165, 166, 0.14);
+    }
+
+    .hud-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.24em;
+      color: var(--teal);
+      text-transform: uppercase;
+    }
+
+    .hud-sub {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: var(--cream-dim);
+      text-transform: uppercase;
+    }
+
+    .hud-bottom {
+      width: 100%;
+      max-width: 980px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    /* Futuristic operator bar */
+    .operators {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .op-btn {
+      position: relative;
+      background: var(--panel);
+      border: 1px solid var(--teal-dim);
+      color: var(--cream-dim);
+      font-family: var(--font);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 10px 18px;
+      cursor: pointer;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      transition: transform 0.12s ease, border-color 0.15s ease, color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .op-btn::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 8px;
+      height: 2px;
+      background: var(--teal);
+      opacity: 0.5;
+    }
+
+    .op-btn:hover {
+      color: var(--cream);
+      border-color: var(--teal);
+      background: rgba(32, 165, 166, 0.14);
+      transform: translateY(-1px);
+    }
+
+    .op-btn.active {
+      color: var(--bg);
+      background: var(--teal);
+      border-color: var(--cream);
+      box-shadow: 0 0 18px var(--teal-glow);
+    }
+
+    .op-btn .op-sym {
+      opacity: 0.85;
+      margin-left: 4px;
+    }
+
+    /* Bottom row: Pre-Calculator + Side Controls */
+    .bottom-row {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Pre-calculator futuristic module */
+    .precalc {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      background: var(--panel-elev);
+      border: 1px solid var(--teal-dim);
+      padding: 14px 22px;
+      clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(32, 165, 166, 0.08);
+    }
+
+    .calc-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .calc-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .calc-tag {
+      width: 28px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-align: center;
+      color: var(--teal);
+    }
+
+    .calc-tag.tag-a { color: var(--cream); }
+    .calc-tag.tag-op { color: var(--teal); font-size: 16px; }
+    .calc-tag.tag-eq { color: var(--coral); font-size: 16px; }
+
+    .calc-divider {
+      height: 1px;
+      width: 100%;
+      background: linear-gradient(90deg, transparent, var(--teal), transparent);
+      opacity: 0.55;
+      margin: 2px 0;
+    }
+
+    /* Schematic LED strip inside pre-calculator */
+    .led-scheme {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 7px 14px;
+      background: rgba(9, 18, 26, 0.92);
+      border: 1px solid rgba(32, 165, 166, 0.35);
+      border-radius: 4px;
+      min-width: 174px;
+      justify-content: space-between;
+    }
+
+    .led-scheme::before {
+      content: "";
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      top: 50%;
+      height: 2px;
+      background: rgba(32, 165, 166, 0.25);
+      transform: translateY(-50%);
+      z-index: 0;
+    }
+
+    .led-scheme.dimmed {
+      opacity: 0.38;
+    }
+
+    .led-scheme.is-match {
+      border-color: var(--teal);
+      box-shadow: 0 0 14px rgba(32, 165, 166, 0.35);
+    }
+
+    .led-dot {
+      position: relative;
+      z-index: 1;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 2px solid rgba(32, 165, 166, 0.38);
+      transition: all 0.16s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .led-dot::after {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: rgba(32, 165, 166, 0.25);
+      transition: all 0.16s ease;
+    }
+
+    .led-dot.on {
+      background: var(--cream);
+      border-color: var(--teal);
+      box-shadow: 0 0 10px var(--cream), 0 0 18px var(--teal-glow);
+    }
+
+    .led-dot.on::after {
+      background: #ffffff;
+      width: 6px;
+      height: 6px;
+    }
+
+    /* Changed bit visual feedback in outcome */
+    .led-dot.changed {
+      border-color: var(--coral);
+      box-shadow: 0 0 0 2px rgba(221, 86, 57, 0.35), 0 0 12px var(--coral-glow);
+      animation: deltaPulse 1.3s ease-in-out infinite;
+    }
+
+    .led-dot.changed.on {
+      background: var(--cream);
+      border-color: var(--coral);
+      box-shadow: 0 0 8px var(--cream), 0 0 0 2px rgba(221, 86, 57, 0.55), 0 0 16px var(--coral-glow);
+    }
+
+    .led-dot.changed::before {
+      content: "Δ";
+      position: absolute;
+      top: -13px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 8px;
+      font-weight: 800;
+      color: var(--coral);
+      line-height: 1;
+    }
+
+    @keyframes deltaPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+    }
+
+    .unary-note {
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: var(--teal);
+      width: 100%;
+      text-align: center;
+      z-index: 1;
+      background: rgba(9, 18, 26, 0.92);
+      padding: 1px 0;
+    }
+
+    /* Precalc right column: status + submit + clear */
+    .calc-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      min-width: 148px;
+    }
+
+    .match-badge {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-align: center;
+      padding: 5px 10px;
+      border: 1px solid var(--teal-dim);
+      color: var(--cream-dim);
+      background: rgba(15, 27, 38, 0.8);
+      text-transform: uppercase;
+    }
+
+    .match-badge.hit {
+      color: var(--bg);
+      background: var(--teal);
+      border-color: var(--cream);
+      box-shadow: 0 0 12px var(--teal-glow);
+    }
+
+    .match-badge.delta {
+      color: var(--coral);
+      border-color: var(--coral-dim);
+    }
+
+    .submit-btn {
+      background: linear-gradient(135deg, var(--teal), #178081);
+      border: 1px solid var(--cream);
+      color: var(--bg);
+      font-family: var(--font);
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      padding: 11px 16px;
+      cursor: pointer;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 0 18px var(--teal-glow);
+    }
+
+    .submit-btn.ready-match {
+      background: linear-gradient(135deg, var(--cream), var(--teal));
+      box-shadow: 0 0 22px rgba(245, 232, 209, 0.45);
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+      border-color: var(--teal-dim);
+    }
+
+    .calc-sub-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .delta-legend {
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      color: var(--coral);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .clear-link {
+      background: none;
+      border: none;
+      color: var(--cream-dim);
+      font-family: var(--font);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      cursor: pointer;
+      padding: 2px 4px;
+      text-transform: uppercase;
+    }
+
+    .clear-link:hover {
+      color: var(--coral);
+    }
+
+    /* Right side controls: Steps, Undo, Menu */
+    .side-controls {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 176px;
+      background: var(--panel-elev);
+      border: 1px solid var(--teal-dim);
+      padding: 14px 16px;
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+    }
+
+    .steps-display {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--teal);
+      border-bottom: 1px solid var(--teal-dim);
+      padding-bottom: 6px;
+    }
+
+    .steps-display strong {
+      font-size: 22px;
+      color: var(--cream);
+    }
+
+    .side-btn {
+      background: rgba(15, 27, 38, 0.9);
+      border: 1px solid var(--teal-dim);
+      color: var(--cream);
+      font-family: var(--font);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      padding: 9px 12px;
+      cursor: pointer;
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+      transition: all 0.15s ease;
+    }
+
+    .side-btn:hover:not(:disabled) {
+      border-color: var(--teal);
+      background: rgba(32, 165, 166, 0.16);
+    }
+
+    .side-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .undo-cost {
+      color: var(--coral);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(8, 15, 22, 0.84);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 470px;
+      background: var(--bg);
+      border: 1px solid var(--teal);
+      padding: 24px;
+      clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+      box-shadow: 0 0 42px rgba(32, 165, 166, 0.28);
+      color: var(--cream);
+    }
+
+    .modal-card h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      letter-spacing: 0.2em;
+      color: var(--teal);
+    }
+
+    .modal-card p, .modal-card li {
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--cream-dim);
+    }
+
+    .modal-card ul {
+      padding-left: 18px;
+      margin: 10px 0 18px;
+    }
+
+    .modal-card strong {
+      color: var(--cream);
+    }
+
+    .stats-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 9px 12px;
+      background: rgba(9, 18, 26, 0.85);
+      border: 1px solid var(--teal-dim);
+      margin-bottom: 12px;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .modal-btn {
+      background: var(--teal);
+      border: 1px solid var(--cream);
+      color: var(--bg);
+      font-family: var(--font);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      padding: 9px 15px;
+      cursor: pointer;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    }
+
+    .modal-btn.secondary {
+      background: transparent;
+      color: var(--cream);
+      border-color: var(--teal-dim);
+    }
+
+    .modal-btn.secondary:hover {
+      border-color: var(--teal);
+    }
+
+    @media (max-width: 660px) {
+      .hud {
+        padding: 8px 10px 10px;
+      }
+      .precalc {
+        padding: 8px 12px;
+        gap: 10px;
+      }
+      .led-scheme {
+        min-width: 120px;
+        gap: 7px;
+        padding: 4px 9px;
+      }
+      .led-dot {
+        width: 15px;
+        height: 15px;
+      }
+      .side-controls {
+        flex-direction: row;
+        align-items: center;
+        width: 100%;
+        max-width: 390px;
+      }
+      .steps-display {
+        border-bottom: none;
+        padding-bottom: 0;
+        gap: 8px;
+      }
+      .op-btn {
+        font-size: 11px;
+        padding: 6px 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="webgl-container"></div>
+  <div class="hud-overlay-fx"></div>
+
+  <div class="hud">
+    <div class="hud-top">
+      <span class="hud-title">BITMASK // OPERATOR</span>
+      <span class="hud-sub">MATCH 3 TARGET SCHEMATICS TO CLEAR THE 4×4 ARRAY</span>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="operators" id="operators-bar">
+        <button class="op-btn active" data-op="XOR">XOR <span class="op-sym">^</span></button>
+        <button class="op-btn" data-op="AND">AND <span class="op-sym">&amp;</span></button>
+        <button class="op-btn" data-op="OR">OR <span class="op-sym">|</span></button>
+        <button class="op-btn" data-op="NOT">NOT <span class="op-sym">~</span></button>
+        <button class="op-btn" data-op="SHL">SHL <span class="op-sym">&lt;&lt;</span></button>
+        <button class="op-btn" data-op="SHR">SHR <span class="op-sym">&gt;&gt;</span></button>
+      </div>
+
+      <div class="bottom-row">
+        <div class="precalc">
+          <div class="calc-rows">
+            <div class="calc-row">
+              <span class="calc-tag tag-a">A</span>
+              <div class="led-scheme" id="scheme-a"></div>
+            </div>
+            <div class="calc-row">
+              <span class="calc-tag tag-op" id="calc-op-sym">^</span>
+              <div class="led-scheme" id="scheme-b"></div>
+            </div>
+            <div class="calc-divider"></div>
+            <div class="calc-row">
+              <span class="calc-tag tag-eq">=</span>
+              <div class="led-scheme" id="scheme-out"></div>
+            </div>
+          </div>
+
+          <div class="calc-actions">
+            <div class="match-badge" id="match-badge">SELECT A + B</div>
+            <button class="submit-btn" id="submit-btn" disabled>SUBMIT</button>
+            <div class="calc-sub-row">
+              <span class="delta-legend" title="Coral ring indicates LEDs that changed state from A">Δ FLIPPED</span>
+              <button class="clear-link" id="clear-sel-btn">CLEAR</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="side-controls">
+          <div class="steps-display">
+            <span>STEPS</span>
+            <strong id="steps-val">0</strong>
+          </div>
+          <button class="side-btn" id="undo-btn" disabled>UNDO <span class="undo-cost">(+1)</span></button>
+          <button class="side-btn" id="menu-btn">MENU</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Menu Modal -->
+  <div class="modal-backdrop" id="menu-modal">
+    <div class="modal-card">
+      <h2>BITMASK // OPERATOR</h2>
+      <div class="stats-line">
+        <span>REMAINING: <strong id="menu-remaining">16</strong></span>
+        <span>BEST SCORE: <strong id="menu-best">--</strong></span>
+      </div>
+      <ul>
+        <li>Each schematic module displays <strong>4 LEDs</strong> (lit = 1, unlit = 0).</li>
+        <li>Select two tiles (<strong>A</strong>, <strong>B</strong>) and a binary operator (<strong>XOR, AND, OR</strong>), or one tile (<strong>A</strong>) with a unary operator (<strong>NOT, SHL, SHR</strong>).</li>
+        <li>Check the <strong>Pre-Calculator</strong>: LEDs marked with <strong style="color:var(--coral)">Δ</strong> show switches that flipped relative to <strong>A</strong>.</li>
+        <li><strong>Target Match:</strong> Selected tile(s) vanish from the board!</li>
+        <li><strong>No Match (Binary):</strong> Outcome stays at <strong>B</strong>; <strong>A</strong> is replaced by a new random bitmask.</li>
+        <li><strong>No Match (Unary):</strong> Outcome replaces <strong>A</strong> in place.</li>
+        <li><strong>UNDO</strong> reverts the last operation at the cost of <strong>+1 step</strong>.</li>
+      </ul>
+      <div class="modal-actions">
+        <button class="modal-btn" id="new-game-btn">NEW GAME</button>
+        <button class="modal-btn secondary" id="sound-toggle-btn">SOUND: ON</button>
+        <button class="modal-btn secondary" id="close-menu-btn">RESUME</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Victory Modal -->
+  <div class="modal-backdrop" id="victory-modal">
+    <div class="modal-card">
+      <h2>ARRAY CLEARED</h2>
+      <div class="stats-line">
+        <span>FINAL STEPS: <strong id="win-steps">0</strong></span>
+        <span>BEST: <strong id="win-best">--</strong></span>
+      </div>
+      <p id="win-note">All 16 bitmask schematics eliminated.</p>
+      <div class="modal-actions">
+        <button class="modal-btn" id="play-again-btn">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js missing fallback -->
+  <div class="modal-backdrop" id="error-modal">
+    <div class="modal-card">
+      <h2>THREE.JS REQUIRED</h2>
+      <p>Could not load Three.js from CDN. Please check your internet connection and reload this file.</p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      if (typeof THREE === "undefined") {
+        document.getElementById("error-modal").classList.add("open");
+        return;
+      }
+
+      // =========================================================
+      // PALETTE CONSTANTS (from user reference)
+      // =========================================================
+      const PALETTE = {
+        bgHex: 0x0f1b26,
+        creamHex: 0xf5e8d1,
+        tealHex: 0x20a5a6,
+        coralHex: 0xdd5639,
+        bgCss: "#0f1b26",
+        creamCss: "#f5e8d1",
+        tealCss: "#20a5a6",
+        coralCss: "#dd5639"
+      };
+
+      // =========================================================
+      // AUDIO SYNTH (Web Audio API, zero external assets)
+      // =========================================================
+      const SoundFX = {
+        ctx: null,
+        enabled: true,
+        ensure() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        },
+        tone(freq, dur = 0.08, type = "triangle", gain = 0.07, slideTo = null) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          g.gain.setValueAtTime(gain, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.01);
+        },
+        select() { this.tone(540, 0.06, "sine", 0.06, 700); },
+        deselect() { this.tone(420, 0.06, "sine", 0.05, 290); },
+        op() { this.tone(660, 0.05, "triangle", 0.05, 760); },
+        match() {
+          this.tone(523.25, 0.12, "triangle", 0.08);
+          setTimeout(() => this.tone(659.25, 0.14, "triangle", 0.08), 55);
+          setTimeout(() => this.tone(783.99, 0.2, "sine", 0.09), 115);
+        },
+        mutate() {
+          this.tone(330, 0.08, "sawtooth", 0.04, 240);
+          setTimeout(() => this.tone(440, 0.1, "triangle", 0.05), 55);
+        },
+        undo() { this.tone(380, 0.09, "triangle", 0.05, 260); },
+        win() {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            setTimeout(() => this.tone(f, 0.22, "triangle", 0.09), i * 95);
+          });
+        }
+      };
+
+      // =========================================================
+      // GAME STATE & BITMASK LOGIC
+      // =========================================================
+      const OP_META = {
+        XOR: { sym: "^", unary: false },
+        AND: { sym: "&", unary: false },
+        OR:  { sym: "|", unary: false },
+        NOT: { sym: "~", unary: true },
+        SHL: { sym: "<<", unary: true },
+        SHR: { sym: ">>", unary: true }
+      };
+
+      const state = {
+        targets: [0, 0, 0],
+        grid: new Array(16).fill(0),
+        selectedA: null,
+        selectedB: null,
+        operator: "XOR",
+        steps: 0,
+        undoStack: [],
+        bestScore: Number(localStorage.getItem("bitmask_best_steps") || 0) || null
+      };
+
+      function rand4(min = 0, max = 15) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      function applyOp(a, b, op) {
+        switch (op) {
+          case "AND": return (a & b) & 0xf;
+          case "OR":  return (a | b) & 0xf;
+          case "XOR": return (a ^ b) & 0xf;
+          case "NOT": return (~a) & 0xf;
+          case "SHL": return (a << 1) & 0xf;
+          case "SHR": return (a >> 1) & 0xf;
+          default: return 0;
+        }
+      }
+
+      function generatePuzzle() {
+        // 3 distinct non-zero 4-bit targets
+        const pool = [];
+        for (let i = 1; i <= 15; i++) pool.push(i);
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        state.targets = pool.slice(0, 3);
+
+        for (let i = 0; i < 16; i++) {
+          state.grid[i] = rand4(0, 15);
+        }
+
+        state.selectedA = null;
+        state.selectedB = null;
+        state.steps = 0;
+        state.undoStack = [];
+      }
+
+      function computePreview() {
+        const meta = OP_META[state.operator];
+        const hasA = state.selectedA !== null && state.grid[state.selectedA] !== null;
+        const hasB = state.selectedB !== null && state.grid[state.selectedB] !== null;
+
+        if (!hasA) return { ready: false };
+
+        const valA = state.grid[state.selectedA];
+        if (meta.unary) {
+          const res = applyOp(valA, 0, state.operator);
+          const matchTargetIdx = state.targets.indexOf(res);
+          return {
+            ready: true,
+            valA,
+            valB: null,
+            result: res,
+            diffMask: (valA ^ res) & 0xf,
+            isMatch: matchTargetIdx !== -1,
+            matchTargetIdx
+          };
+        }
+
+        if (!hasB) return { ready: false };
+        const valB = state.grid[state.selectedB];
+        const res = applyOp(valA, valB, state.operator);
+        const matchTargetIdx = state.targets.indexOf(res);
+        return {
+          ready: true,
+          valA,
+          valB,
+          result: res,
+          diffMask: (valA ^ res) & 0xf,
+          isMatch: matchTargetIdx !== -1,
+          matchTargetIdx
+        };
+      }
+
+      // =========================================================
+      // THREE.JS SCENE SETUP
+      // =========================================================
+      const container = document.getElementById("webgl-container");
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(PALETTE.bgHex);
+      scene.fog = new THREE.FogExp2(PALETTE.bgHex, 0.032);
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 0.25, 11.4);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      container.appendChild(renderer.domElement);
+
+      // Tactical 3D Grid Floor
+      const bgGrid = new THREE.GridHelper(38, 38, 0x1a3e4d, 0x122634);
+      bgGrid.position.set(0, -3.5, -2.5);
+      bgGrid.rotation.x = Math.PI * 0.05;
+      scene.add(bgGrid);
+
+      // Floating ambient particles
+      const dustGeo = new THREE.BufferGeometry();
+      const dustCount = 110;
+      const dustPos = new Float32Array(dustCount * 3);
+      for (let i = 0; i < dustCount; i++) {
+        dustPos[i * 3] = (Math.random() - 0.5) * 20;
+        dustPos[i * 3 + 1] = (Math.random() - 0.5) * 14;
+        dustPos[i * 3 + 2] = (Math.random() - 0.5) * 8 - 2;
+      }
+      dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+      const dustMat = new THREE.PointsMaterial({
+        color: PALETTE.tealHex,
+        size: 0.055,
+        transparent: true,
+        opacity: 0.35
+      });
+      const dustPoints = new THREE.Points(dustGeo, dustMat);
+      scene.add(dustPoints);
+
+      const boardGroup = new THREE.Group();
+      scene.add(boardGroup);
+
+      // =========================================================
+      // SCHEMATIC LED MODULE CANVAS RENDERER (NO 1/0 TEXT)
+      // =========================================================
+      function drawSchematicModule(canvas, value, options = {}) {
+        const ctx = canvas.getContext("2d");
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const {
+          bg = "rgba(15, 27, 38, 0.94)",
+          border = "#20a5a6",
+          traceColor = "rgba(32, 165, 166, 0.42)",
+          ledOnCore = "#f5e8d1",
+          ledOnGlow = "rgba(245, 232, 209, 0.85)",
+          ledOnRing = "#20a5a6",
+          badge = "",
+          badgeColor = "#20a5a6",
+          empty = false,
+          accentCorner = "#20a5a6",
+          dimmed = false
+        } = options;
+
+        ctx.save();
+        if (dimmed) ctx.globalAlpha = 0.55;
+
+        // Chamfered futuristic PCB frame
+        const cut = 20;
+        const pad = 6;
+        ctx.beginPath();
+        ctx.moveTo(pad + cut, pad);
+        ctx.lineTo(w - pad, pad);
+        ctx.lineTo(w - pad, h - pad - cut);
+        ctx.lineTo(w - pad - cut, h - pad);
+        ctx.lineTo(pad, h - pad);
+        ctx.lineTo(pad, pad + cut);
+        ctx.closePath();
+
+        ctx.fillStyle = bg;
+        ctx.fill();
+        ctx.lineWidth = empty ? 2.5 : 4;
+        ctx.strokeStyle = border;
+        ctx.stroke();
+
+        // Corner schematic brackets & solder pins
+        ctx.fillStyle = accentCorner;
+        ctx.fillRect(pad + 6, h - pad - 12, 6, 6);
+        ctx.fillRect(w - pad - 12, pad + 6, 6, 6);
+
+        // Top header bar line
+        ctx.strokeStyle = traceColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(pad + cut + 4, pad + 26);
+        ctx.lineTo(w - pad - 18, pad + 26);
+        ctx.stroke();
+
+        // Badge label (e.g. T1, A, B)
+        if (badge) {
+          ctx.font = '800 22px "JetBrains Mono", "Consolas", monospace';
+          ctx.fillStyle = badgeColor;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(badge, pad + cut + 4, pad + 15);
+        }
+
+        const ledY = h * 0.58;
+        const startX = w * 0.20;
+        const endX = w * 0.80;
+        const stepX = (endX - startX) / 3;
+        const radius = empty ? 18 : 22;
+
+        // Horizontal circuit bus connecting the 4 LEDs
+        ctx.strokeStyle = empty ? "rgba(32, 165, 166, 0.16)" : traceColor;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(startX - 28, ledY);
+        ctx.lineTo(endX + 28, ledY);
+        ctx.stroke();
+
+        // Small vertical trace stubs below each LED socket
+        for (let b = 0; b < 4; b++) {
+          const cx = startX + b * stepX;
+          ctx.strokeStyle = empty ? "rgba(32, 165, 166, 0.12)" : traceColor;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(cx, ledY + radius + 4);
+          ctx.lineTo(cx, h - pad - 10);
+          ctx.stroke();
+        }
+
+        if (empty) {
+          // Empty socket state: 4 dark unpowered wells
+          for (let b = 0; b < 4; b++) {
+            const cx = startX + b * stepX;
+            ctx.beginPath();
+            ctx.arc(cx, ledY, radius, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(9, 18, 26, 0.7)";
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "rgba(32, 165, 166, 0.22)";
+            ctx.stroke();
+          }
+          ctx.restore();
+          return;
+        }
+
+        // Draw 4 LED lights (MSB bit 3 on left -> LSB bit 0 on right)
+        for (let i = 0; i < 4; i++) {
+          const bitIdx = 3 - i;
+          const isLit = ((value >> bitIdx) & 1) === 1;
+          const cx = startX + i * stepX;
+
+          // Outer socket bezel
+          ctx.beginPath();
+          ctx.arc(cx, ledY, radius + 5, 0, Math.PI * 2);
+          ctx.fillStyle = "#09121a";
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = isLit ? ledOnRing : "rgba(32, 165, 166, 0.30)";
+          ctx.stroke();
+
+          if (isLit) {
+            // Glow halo
+            ctx.save();
+            ctx.shadowColor = ledOnGlow;
+            ctx.shadowBlur = 22;
+            ctx.beginPath();
+            ctx.arc(cx, ledY, radius, 0, Math.PI * 2);
+            ctx.fillStyle = ledOnCore;
+            ctx.fill();
+            ctx.restore();
+
+            // Specular highlight dot on LED dome
+            ctx.beginPath();
+            ctx.arc(cx - radius * 0.28, ledY - radius * 0.28, radius * 0.26, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+            ctx.fill();
+          } else {
+            // Unlit dark LED lens
+            ctx.beginPath();
+            ctx.arc(cx, ledY, radius - 1, 0, Math.PI * 2);
+            ctx.fillStyle = "#0f1b26";
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "rgba(32, 165, 166, 0.22)";
+            ctx.stroke();
+
+            // Subtle unlit inner diode dot
+            ctx.beginPath();
+            ctx.arc(cx, ledY, 4, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(32, 165, 166, 0.22)";
+            ctx.fill();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      function createCardMesh(width, height, texW = 400, texH = 176) {
+        const canvas = document.createElement("canvas");
+        canvas.width = texW;
+        canvas.height = texH;
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.minFilter = THREE.LinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+
+        const geo = new THREE.PlaneGeometry(width, height);
+        const mat = new THREE.MeshBasicMaterial({
+          map: texture,
+          transparent: true,
+          side: THREE.DoubleSide
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.userData.canvas = canvas;
+        mesh.userData.texture = texture;
+        return mesh;
+      }
+
+      // =========================================================
+      // TARGET SCHEMATICS (3 at top)
+      // =========================================================
+      const targetMeshes = [];
+      const targetAnim = [0, 0, 0];
+
+      for (let i = 0; i < 3; i++) {
+        const mesh = createCardMesh(2.35, 1.02, 420, 182);
+        const x = (i - 1) * 2.75;
+        mesh.position.set(x, 3.50, 0);
+        mesh.userData.basePos = mesh.position.clone();
+        boardGroup.add(mesh);
+        targetMeshes.push(mesh);
+      }
+
+      function refreshTargets() {
+        for (let i = 0; i < 3; i++) {
+          const m = targetMeshes[i];
+          drawSchematicModule(m.userData.canvas, state.targets[i], {
+            bg: "rgba(13, 28, 39, 0.96)",
+            border: PALETTE.tealCss,
+            traceColor: "rgba(32, 165, 166, 0.55)",
+            ledOnCore: PALETTE.creamCss,
+            ledOnGlow: "rgba(32, 165, 166, 0.9)",
+            ledOnRing: PALETTE.tealCss,
+            badge: `TARGET 0${i + 1}`,
+            badgeColor: PALETTE.tealCss,
+            accentCorner: PALETTE.coralCss
+          });
+          m.userData.texture.needsUpdate = true;
+        }
+      }
+
+      // =========================================================
+      // 4x4 GRID SCHEMATICS (16 tiles)
+      // =========================================================
+      const tileMeshes = [];
+      const tileAnims = new Array(16).fill(null).map(() => ({
+        scale: 1,
+        targetScale: 1,
+        z: 0,
+        targetZ: 0,
+        hovered: false
+      }));
+
+      const cols = 4;
+      const rows = 4;
+      const spacingX = 2.08;
+      const spacingY = 1.04;
+      const gridCenterY = 0.42;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const idx = r * 4 + c;
+          const mesh = createCardMesh(1.88, 0.90, 380, 176);
+          const x = (c - 1.5) * spacingX;
+          const y = gridCenterY + (1.5 - r) * spacingY;
+          mesh.position.set(x, y, 0);
+          mesh.userData.index = idx;
+          mesh.userData.basePos = mesh.position.clone();
+          boardGroup.add(mesh);
+          tileMeshes.push(mesh);
+        }
+      }
+
+      function refreshTile(idx) {
+        const m = tileMeshes[idx];
+        const val = state.grid[idx];
+        const isA = state.selectedA === idx;
+        const isB = state.selectedB === idx;
+        const isHovered = tileAnims[idx].hovered;
+        const unaryActive = OP_META[state.operator].unary;
+
+        if (val === null) {
+          drawSchematicModule(m.userData.canvas, 0, {
+            bg: "rgba(15, 27, 38, 0.30)",
+            border: "rgba(32, 165, 166, 0.20)",
+            accentCorner: "rgba(32, 165, 166, 0.20)",
+            empty: true
+          });
+        } else if (isA) {
+          drawSchematicModule(m.userData.canvas, val, {
+            bg: "rgba(26, 40, 52, 0.97)",
+            border: PALETTE.creamCss,
+            traceColor: "rgba(245, 232, 209, 0.55)",
+            ledOnCore: PALETTE.creamCss,
+            ledOnGlow: "rgba(245, 232, 209, 0.95)",
+            ledOnRing: PALETTE.creamCss,
+            badge: "INPUT A",
+            badgeColor: PALETTE.creamCss,
+            accentCorner: PALETTE.creamCss
+          });
+        } else if (isB) {
+          drawSchematicModule(m.userData.canvas, val, {
+            bg: unaryActive ? "rgba(15, 27, 38, 0.78)" : "rgba(36, 24, 24, 0.96)",
+            border: unaryActive ? "rgba(32, 165, 166, 0.45)" : PALETTE.coralCss,
+            traceColor: unaryActive ? "rgba(32, 165, 166, 0.28)" : "rgba(221, 86, 57, 0.55)",
+            ledOnCore: PALETTE.creamCss,
+            ledOnGlow: unaryActive ? "rgba(32, 165, 166, 0.4)" : "rgba(221, 86, 57, 0.9)",
+            ledOnRing: unaryActive ? PALETTE.tealCss : PALETTE.coralCss,
+            badge: unaryActive ? "B (IDLE)" : "INPUT B",
+            badgeColor: unaryActive ? "rgba(245, 232, 209, 0.45)" : PALETTE.coralCss,
+            accentCorner: PALETTE.coralCss,
+            dimmed: unaryActive
+          });
+        } else {
+          drawSchematicModule(m.userData.canvas, val, {
+            bg: isHovered ? "rgba(22, 42, 56, 0.96)" : "rgba(15, 27, 38, 0.92)",
+            border: isHovered ? PALETTE.tealCss : "rgba(32, 165, 166, 0.48)",
+            traceColor: isHovered ? "rgba(32, 165, 166, 0.55)" : "rgba(32, 165, 166, 0.32)",
+            ledOnCore: PALETTE.creamCss,
+            ledOnGlow: isHovered ? "rgba(245, 232, 209, 0.9)" : "rgba(32, 165, 166, 0.75)",
+            ledOnRing: PALETTE.tealCss,
+            badge: "",
+            accentCorner: isHovered ? PALETTE.creamCss : PALETTE.tealCss
+          });
+        }
+
+        m.userData.texture.needsUpdate = true;
+      }
+
+      function refreshAllTiles() {
+        for (let i = 0; i < 16; i++) refreshTile(i);
+      }
+
+      // =========================================================
+      // 3D PARTICLE BURSTS
+      // =========================================================
+      const particles = [];
+      const particleGeo = new THREE.SphereGeometry(0.055, 6, 6);
+
+      function spawnBurst(originPos, targetPos, colorHex, count = 22) {
+        for (let i = 0; i < count; i++) {
+          const mat = new THREE.MeshBasicMaterial({
+            color: colorHex,
+            transparent: true,
+            opacity: 1
+          });
+          const p = new THREE.Mesh(particleGeo, mat);
+          p.position.copy(originPos);
+          p.position.z += 0.2;
+
+          const spread = new THREE.Vector3(
+            (Math.random() - 0.5) * 3.0,
+            (Math.random() - 0.5) * 2.1,
+            (Math.random() - 0.2) * 2.2
+          );
+
+          boardGroup.add(p);
+          particles.push({
+            mesh: p,
+            vel: spread,
+            target: targetPos ? targetPos.clone() : null,
+            life: 0,
+            maxLife: 0.6 + Math.random() * 0.35
+          });
+        }
+      }
+
+      // =========================================================
+      // PRE-CALCULATOR LED SCHEME RENDERING
+      // =========================================================
+      const elSchemeA = document.getElementById("scheme-a");
+      const elSchemeB = document.getElementById("scheme-b");
+      const elSchemeOut = document.getElementById("scheme-out");
+      const elCalcOpSym = document.getElementById("calc-op-sym");
+      const elMatchBadge = document.getElementById("match-badge");
+      const elSubmitBtn = document.getElementById("submit-btn");
+      const elClearSelBtn = document.getElementById("clear-sel-btn");
+      const elStepsVal = document.getElementById("steps-val");
+      const elUndoBtn = document.getElementById("undo-btn");
+      const elMenuBtn = document.getElementById("menu-btn");
+      const elOperatorsBar = document.getElementById("operators-bar");
+
+      const elMenuModal = document.getElementById("menu-modal");
+      const elVictoryModal = document.getElementById("victory-modal");
+
+      function renderLedScheme(containerEl, value, options = {}) {
+        const {
+          empty = false,
+          dimmed = false,
+          unaryLabel = "",
+          diffMask = 0,
+          isMatch = false
+        } = options;
+
+        containerEl.classList.toggle("dimmed", dimmed);
+        containerEl.classList.toggle("is-match", isMatch);
+        containerEl.innerHTML = "";
+
+        if (unaryLabel) {
+          const note = document.createElement("span");
+          note.className = "unary-note";
+          note.textContent = unaryLabel;
+          containerEl.appendChild(note);
+          return;
+        }
+
+        for (let i = 0; i < 4; i++) {
+          const bitIdx = 3 - i;
+          const dot = document.createElement("span");
+          dot.className = "led-dot";
+          if (!empty && ((value >> bitIdx) & 1) === 1) {
+            dot.classList.add("on");
+          }
+          if (!empty && ((diffMask >> bitIdx) & 1) === 1) {
+            dot.classList.add("changed");
+          }
+          containerEl.appendChild(dot);
+        }
+      }
+
+      function countBits(n) {
+        let c = 0;
+        for (let i = 0; i < 4; i++) if ((n >> i) & 1) c++;
+        return c;
+      }
+
+      function updateHUD() {
+        const meta = OP_META[state.operator];
+        elCalcOpSym.textContent = meta.sym;
+
+        const hasA = state.selectedA !== null && state.grid[state.selectedA] !== null;
+        const hasB = state.selectedB !== null && state.grid[state.selectedB] !== null;
+
+        // Input A
+        if (hasA) {
+          renderLedScheme(elSchemeA, state.grid[state.selectedA]);
+        } else {
+          renderLedScheme(elSchemeA, 0, { empty: true, dimmed: true });
+        }
+
+        // Input B
+        if (meta.unary) {
+          renderLedScheme(elSchemeB, 0, {
+            empty: true,
+            dimmed: true,
+            unaryLabel: state.operator === "NOT" ? "UNARY // INVERT" : "UNARY // SHIFT 1"
+          });
+        } else if (hasB) {
+          renderLedScheme(elSchemeB, state.grid[state.selectedB]);
+        } else {
+          renderLedScheme(elSchemeB, 0, { empty: true, dimmed: true });
+        }
+
+        // Outcome + changed-bit visual feedback
+        const preview = computePreview();
+        if (preview.ready) {
+          renderLedScheme(elSchemeOut, preview.result, {
+            diffMask: preview.diffMask,
+            isMatch: preview.isMatch
+          });
+          elSubmitBtn.disabled = false;
+
+          if (preview.isMatch) {
+            elMatchBadge.textContent = `MATCH T0${preview.matchTargetIdx + 1}!`;
+            elMatchBadge.className = "match-badge hit";
+            elSubmitBtn.classList.add("ready-match");
+          } else {
+            const flipped = countBits(preview.diffMask);
+            elMatchBadge.textContent = flipped > 0 ? `${flipped} SWITCH${flipped > 1 ? "ES" : ""} Δ` : "NO CHANGE";
+            elMatchBadge.className = flipped > 0 ? "match-badge delta" : "match-badge";
+            elSubmitBtn.classList.remove("ready-match");
+          }
+        } else {
+          renderLedScheme(elSchemeOut, 0, { empty: true, dimmed: true });
+          elSubmitBtn.disabled = true;
+          elSubmitBtn.classList.remove("ready-match");
+          elMatchBadge.className = "match-badge";
+          if (!hasA) {
+            elMatchBadge.textContent = meta.unary ? "SELECT A" : "SELECT A + B";
+          } else {
+            elMatchBadge.textContent = "SELECT B";
+          }
+        }
+
+        elStepsVal.textContent = String(state.steps);
+        elUndoBtn.disabled = state.undoStack.length === 0;
+
+        elOperatorsBar.querySelectorAll(".op-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.op === state.operator);
+        });
+      }
+
+      function selectTile(idx) {
+        if (state.grid[idx] === null) return;
+
+        if (state.selectedA === idx) {
+          state.selectedA = state.selectedB;
+          state.selectedB = null;
+          SoundFX.deselect();
+        } else if (state.selectedB === idx) {
+          state.selectedB = null;
+          SoundFX.deselect();
+        } else if (state.selectedA === null) {
+          state.selectedA = idx;
+          SoundFX.select();
+        } else if (state.selectedB === null && !OP_META[state.operator].unary) {
+          state.selectedB = idx;
+          SoundFX.select();
+        } else if (!OP_META[state.operator].unary) {
+          state.selectedB = idx;
+          SoundFX.select();
+        } else {
+          state.selectedA = idx;
+          SoundFX.select();
+        }
+
+        refreshAllTiles();
+        updateHUD();
+      }
+
+      function regenerateTarget(targetIdx) {
+        const excluded = new Set(state.targets);
+        const pool = [];
+        for (let i = 1; i <= 15; i++) {
+          if (!excluded.has(i)) pool.push(i);
+        }
+        state.targets[targetIdx] = pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      function submitOperation() {
+        const preview = computePreview();
+        if (!preview.ready) return;
+
+        state.undoStack.push({
+          targets: state.targets.slice(),
+          grid: state.grid.slice(),
+          selectedA: state.selectedA,
+          selectedB: state.selectedB,
+          operator: state.operator
+        });
+
+        state.steps += 1;
+        const idxA = state.selectedA;
+        const idxB = state.selectedB;
+        const isUnary = OP_META[state.operator].unary;
+
+        if (preview.isMatch) {
+          const targetPos = targetMeshes[preview.matchTargetIdx].position;
+          targetAnim[preview.matchTargetIdx] = 1.0;
+
+          state.grid[idxA] = null;
+          spawnBurst(tileMeshes[idxA].position, targetPos, PALETTE.tealHex, 24);
+          tileAnims[idxA].scale = 1.18;
+
+          if (!isUnary && idxB !== null) {
+            state.grid[idxB] = null;
+            spawnBurst(tileMeshes[idxB].position, targetPos, PALETTE.creamHex, 24);
+            tileAnims[idxB].scale = 1.18;
+          }
+
+          regenerateTarget(preview.matchTargetIdx);
+          refreshTargets();
+          SoundFX.match();
+        } else {
+          if (isUnary) {
+            state.grid[idxA] = preview.result;
+            spawnBurst(tileMeshes[idxA].position, null, PALETTE.coralHex, 14);
+            tileAnims[idxA].scale = 1.15;
+          } else {
+            // Result stays at B; A disappears and a new random bitmask appears in A's place
+            state.grid[idxB] = preview.result;
+            state.grid[idxA] = rand4(0, 15);
+            spawnBurst(tileMeshes[idxB].position, null, PALETTE.coralHex, 16);
+            spawnBurst(tileMeshes[idxA].position, null, PALETTE.tealHex, 10);
+            tileAnims[idxB].scale = 1.15;
+            tileAnims[idxA].scale = 0.78;
+          }
+          SoundFX.mutate();
+        }
+
+        state.selectedA = null;
+        state.selectedB = null;
+
+        refreshAllTiles();
+        updateHUD();
+        checkVictory();
+      }
+
+      function undoLastMove() {
+        if (state.undoStack.length === 0) return;
+        const snap = state.undoStack.pop();
+        state.targets = snap.targets;
+        state.grid = snap.grid;
+        state.selectedA = snap.selectedA;
+        state.selectedB = snap.selectedB;
+        state.operator = snap.operator;
+        state.steps += 1;
+
+        SoundFX.undo();
+        refreshTargets();
+        refreshAllTiles();
+        updateHUD();
+      }
+
+      function checkVictory() {
+        const remaining = state.grid.filter((v) => v !== null).length;
+        if (remaining > 0) return;
+
+        SoundFX.win();
+        const isNewBest = state.bestScore === null || state.steps < state.bestScore;
+        if (isNewBest) {
+          state.bestScore = state.steps;
+          localStorage.setItem("bitmask_best_steps", String(state.bestScore));
+        }
+
+        document.getElementById("win-steps").textContent = String(state.steps);
+        document.getElementById("win-best").textContent = String(state.bestScore);
+        document.getElementById("win-note").textContent = isNewBest
+          ? "New personal best! All 16 bitmask schematics cleared."
+          : "All 16 bitmask schematics cleared.";
+        elVictoryModal.classList.add("open");
+      }
+
+      // =========================================================
+      // EVENTS & RAYCASTING
+      // =========================================================
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let mouseParallaxX = 0;
+      let mouseParallaxY = 0;
+
+      function updatePointer(clientX, clientY) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        mouseParallaxX = pointer.x * 0.06;
+        mouseParallaxY = pointer.y * 0.04;
+      }
+
+      function getHoveredTileIndex() {
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(tileMeshes, false);
+        if (hits.length > 0) {
+          return hits[0].object.userData.index;
+        }
+        return -1;
+      }
+
+      renderer.domElement.addEventListener("pointermove", (e) => {
+        updatePointer(e.clientX, e.clientY);
+        const hoveredIdx = getHoveredTileIndex();
+        let changed = false;
+
+        for (let i = 0; i < 16; i++) {
+          const shouldHover = i === hoveredIdx && state.grid[i] !== null;
+          if (tileAnims[i].hovered !== shouldHover) {
+            tileAnims[i].hovered = shouldHover;
+            refreshTile(i);
+            changed = true;
+          }
+        }
+
+        if (changed) {
+          renderer.domElement.style.cursor =
+            hoveredIdx !== -1 && state.grid[hoveredIdx] !== null ? "pointer" : "default";
+        }
+      });
+
+      renderer.domElement.addEventListener("pointerdown", (e) => {
+        if (elMenuModal.classList.contains("open") || elVictoryModal.classList.contains("open")) return;
+        updatePointer(e.clientX, e.clientY);
+        const idx = getHoveredTileIndex();
+        if (idx !== -1 && state.grid[idx] !== null) {
+          selectTile(idx);
+        }
+      });
+
+      elOperatorsBar.addEventListener("click", (e) => {
+        const btn = e.target.closest(".op-btn");
+        if (!btn) return;
+        const op = btn.dataset.op;
+        if (!OP_META[op]) return;
+        state.operator = op;
+        SoundFX.op();
+        refreshAllTiles();
+        updateHUD();
+      });
+
+      elSubmitBtn.addEventListener("click", submitOperation);
+
+      elClearSelBtn.addEventListener("click", () => {
+        if (state.selectedA === null && state.selectedB === null) return;
+        state.selectedA = null;
+        state.selectedB = null;
+        SoundFX.deselect();
+        refreshAllTiles();
+        updateHUD();
+      });
+
+      elUndoBtn.addEventListener("click", undoLastMove);
+
+      elMenuBtn.addEventListener("click", () => {
+        const remaining = state.grid.filter((v) => v !== null).length;
+        document.getElementById("menu-remaining").textContent = String(remaining);
+        document.getElementById("menu-best").textContent = state.bestScore !== null ? String(state.bestScore) : "--";
+        elMenuModal.classList.add("open");
+      });
+
+      document.getElementById("close-menu-btn").addEventListener("click", () => {
+        elMenuModal.classList.remove("open");
+      });
+
+      document.getElementById("sound-toggle-btn").addEventListener("click", (e) => {
+        SoundFX.enabled = !SoundFX.enabled;
+        e.target.textContent = `SOUND: ${SoundFX.enabled ? "ON" : "OFF"}`;
+      });
+
+      function startNewGame() {
+        elMenuModal.classList.remove("open");
+        elVictoryModal.classList.remove("open");
+        generatePuzzle();
+        refreshTargets();
+        refreshAllTiles();
+        updateHUD();
+      }
+
+      document.getElementById("new-game-btn").addEventListener("click", startNewGame);
+      document.getElementById("play-again-btn").addEventListener("click", startNewGame);
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          if (!elMenuModal.classList.contains("open") && !elVictoryModal.classList.contains("open")) {
+            submitOperation();
+          }
+        } else if (e.key === "Escape") {
+          if (elMenuModal.classList.contains("open")) {
+            elMenuModal.classList.remove("open");
+          } else {
+            state.selectedA = null;
+            state.selectedB = null;
+            refreshAllTiles();
+            updateHUD();
+          }
+        } else if (e.key.toLowerCase() === "z") {
+          undoLastMove();
+        } else {
+          const opKeys = ["XOR", "AND", "OR", "NOT", "SHL", "SHR"];
+          const num = Number(e.key);
+          if (num >= 1 && num <= 6) {
+            state.operator = opKeys[num - 1];
+            SoundFX.op();
+            refreshAllTiles();
+            updateHUD();
+          }
+        }
+      });
+
+      function handleResize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+
+        // Keep 3D board cleanly framed above the bottom HUD on narrow or short screens
+        const aspect = w / h;
+        camera.position.z = aspect < 1.15 ? 14.8 : 12.2;
+        camera.position.y = aspect < 1.15 ? 0.0 : 0.12;
+      }
+
+      window.addEventListener("resize", handleResize);
+
+      // =========================================================
+      // ANIMATION LOOP
+      // =========================================================
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+
+        // Target pulse animation (no idle floating)
+        for (let i = 0; i < 3; i++) {
+          const m = targetMeshes[i];
+          if (targetAnim[i] > 0) {
+            targetAnim[i] = Math.max(0, targetAnim[i] - dt * 2.2);
+            const s = 1 + Math.sin(targetAnim[i] * Math.PI) * 0.14;
+            m.scale.set(s, s, 1);
+          } else {
+            m.scale.set(1, 1, 1);
+          }
+          m.position.y = m.userData.basePos.y;
+        }
+
+        // Tile spring scale & Z-lift
+        for (let i = 0; i < 16; i++) {
+          const m = tileMeshes[i];
+          const anim = tileAnims[i];
+          const isSelected = state.selectedA === i || state.selectedB === i;
+          const isAlive = state.grid[i] !== null;
+
+          anim.targetScale = isAlive ? (isSelected ? 1.07 : anim.hovered ? 1.04 : 1.0) : 0.94;
+          anim.targetZ = isAlive ? (isSelected ? 0.34 : anim.hovered ? 0.16 : 0) : -0.15;
+
+          anim.scale += (anim.targetScale - anim.scale) * 0.18;
+          anim.z += (anim.targetZ - anim.z) * 0.18;
+
+          m.scale.set(anim.scale, anim.scale, 1);
+          m.position.z = anim.z;
+        }
+
+        // Particles update
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life += dt;
+          if (p.life >= p.maxLife) {
+            boardGroup.remove(p.mesh);
+            p.mesh.material.dispose();
+            particles.splice(i, 1);
+            continue;
+          }
+
+          const progress = p.life / p.maxLife;
+          if (p.target) {
+            p.mesh.position.lerp(p.target, dt * 4.5);
+          }
+          p.mesh.position.addScaledVector(p.vel, dt * (1 - progress));
+          p.mesh.material.opacity = 1 - progress;
+          const s = 1 - progress * 0.65;
+          p.mesh.scale.set(s, s, s);
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      // =========================================================
+      // INIT
+      // =========================================================
+      handleResize();
+      startNewGame();
+      animate();
+    })();
+  </script>
+</body>
+</html>
