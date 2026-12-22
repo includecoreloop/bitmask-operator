@@ -627,6 +627,7 @@
         <button class="op-btn" data-op="NOT">NOT <span class="op-sym">~</span></button>
         <button class="op-btn" data-op="SHL">SHL <span class="op-sym">&lt;&lt;</span></button>
         <button class="op-btn" data-op="SHR">SHR <span class="op-sym">&gt;&gt;</span></button>
+        <button class="op-btn" data-op="PASS">PASS <span class="op-sym">=</span></button>
       </div>
 
       <div class="bottom-row">
@@ -679,7 +680,8 @@
       </div>
       <ul>
         <li>Each schematic module displays <strong>4 LEDs</strong> (lit = 1, unlit = 0).</li>
-        <li>Select two tiles (<strong>A</strong>, <strong>B</strong>) and a binary operator (<strong>XOR, AND, OR</strong>), or one tile (<strong>A</strong>) with a unary operator (<strong>NOT, SHL, SHR</strong>).</li>
+        <li>Select two tiles (<strong>A</strong>, <strong>B</strong>) and a binary operator (<strong>XOR, AND, OR</strong>), or one tile (<strong>A</strong>) with a unary operator (<strong>NOT, SHL, SHR, PASS</strong>).</li>
+        <li><strong>PASS (=)</strong> clears a single tile directly when it already matches a target.</li>
         <li>Check the <strong>Pre-Calculator</strong>: LEDs marked with <strong style="color:var(--coral)">Δ</strong> show switches that flipped relative to <strong>A</strong>.</li>
         <li><strong>Target Match:</strong> Selected tile(s) vanish from the board!</li>
         <li><strong>No Match (Binary):</strong> Outcome stays at <strong>B</strong>; <strong>A</strong> is replaced by a new random bitmask.</li>
@@ -802,7 +804,8 @@
         OR:  { sym: "|", unary: false },
         NOT: { sym: "~", unary: true },
         SHL: { sym: "<<", unary: true },
-        SHR: { sym: ">>", unary: true }
+        SHR: { sym: ">>", unary: true },
+        PASS: { sym: "=", unary: true }
       };
 
       const state = {
@@ -828,6 +831,7 @@
           case "NOT": return (~a) & 0xf;
           case "SHL": return (a << 1) & 0xf;
           case "SHR": return (a >> 1) & 0xf;
+          case "PASS": return a & 0xf;
           default: return 0;
         }
       }
@@ -1218,6 +1222,7 @@
             dimmed: unaryActive
           });
         } else {
+          const matchIdx = state.targets.indexOf(val);
           drawSchematicModule(m.userData.canvas, val, {
             bg: isHovered ? "rgba(22, 42, 56, 0.96)" : "rgba(15, 27, 38, 0.92)",
             border: isHovered ? PALETTE.tealCss : "rgba(32, 165, 166, 0.48)",
@@ -1225,7 +1230,8 @@
             ledOnCore: PALETTE.creamCss,
             ledOnGlow: isHovered ? "rgba(245, 232, 209, 0.9)" : "rgba(32, 165, 166, 0.75)",
             ledOnRing: PALETTE.tealCss,
-            badge: "",
+            badge: matchIdx !== -1 ? `= T0${matchIdx + 1}` : "",
+            badgeColor: "rgba(32, 165, 166, 0.85)",
             accentCorner: isHovered ? PALETTE.creamCss : PALETTE.tealCss
           });
         }
@@ -1346,10 +1352,16 @@
 
         // Input B
         if (meta.unary) {
+          const unaryLabels = {
+            NOT: "UNARY // INVERT",
+            SHL: "UNARY // SHIFT 1",
+            SHR: "UNARY // SHIFT 1",
+            PASS: "UNARY // DIRECT"
+          };
           renderLedScheme(elSchemeB, 0, {
             empty: true,
             dimmed: true,
-            unaryLabel: state.operator === "NOT" ? "UNARY // INVERT" : "UNARY // SHIFT 1"
+            unaryLabel: unaryLabels[state.operator] || "UNARY"
           });
         } else if (hasB) {
           renderLedScheme(elSchemeB, state.grid[state.selectedB]);
@@ -1364,12 +1376,17 @@
             diffMask: preview.diffMask,
             isMatch: preview.isMatch
           });
-          elSubmitBtn.disabled = false;
+          const passBlocked = state.operator === "PASS" && !preview.isMatch;
+          elSubmitBtn.disabled = passBlocked;
 
           if (preview.isMatch) {
             elMatchBadge.textContent = `MATCH T0${preview.matchTargetIdx + 1}!`;
             elMatchBadge.className = "match-badge hit";
             elSubmitBtn.classList.add("ready-match");
+          } else if (passBlocked) {
+            elMatchBadge.textContent = "NO TARGET MATCH";
+            elMatchBadge.className = "match-badge";
+            elSubmitBtn.classList.remove("ready-match");
           } else {
             const flipped = countBits(preview.diffMask);
             elMatchBadge.textContent = flipped > 0 ? `${flipped} SWITCH${flipped > 1 ? "ES" : ""} Δ` : "NO CHANGE";
@@ -1436,6 +1453,7 @@
       function submitOperation() {
         const preview = computePreview();
         if (!preview.ready) return;
+        if (state.operator === "PASS" && !preview.isMatch) return;
 
         state.undoStack.push({
           targets: state.targets.slice(),
@@ -1650,9 +1668,9 @@
         } else if (e.key.toLowerCase() === "z") {
           undoLastMove();
         } else {
-          const opKeys = ["XOR", "AND", "OR", "NOT", "SHL", "SHR"];
+          const opKeys = ["XOR", "AND", "OR", "NOT", "SHL", "SHR", "PASS"];
           const num = Number(e.key);
-          if (num >= 1 && num <= 6) {
+          if (num >= 1 && num <= 7) {
             state.operator = opKeys[num - 1];
             SoundFX.op();
             refreshAllTiles();
