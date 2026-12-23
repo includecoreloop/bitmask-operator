@@ -2,6 +2,8 @@
 
 A futuristic 4-bit logic puzzle game built with Three.js in a single self-contained HTML file.
 
+**Play online:** https://includecoreloop.github.io/bitmask-operator/
+
 ![BITMASK // OPERATOR](./preview.jpg)
 
 ## About the Game
